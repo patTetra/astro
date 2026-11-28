@@ -13,7 +13,6 @@
   h1{font-size:20px;margin:4px 0 4px}
   .sub{color:#9aa3b2;font-size:13px;margin:0 0 16px}
   .panel,.card{background:#151922;border:1px solid #232a38;border-radius:14px;padding:14px;margin-bottom:16px}
-  .panel{position:sticky;top:0;z-index:5}
   label{display:block;font-size:12px;color:#9aa3b2;margin:10px 0 4px}
   input[type=text],textarea,select{width:100%;background:#0b0d12;color:#eef0f4;border:1px solid #2b3345;border-radius:8px;padding:9px;font:inherit;font-size:14px}
   textarea{min-height:84px;resize:vertical}
@@ -40,7 +39,7 @@
 
 <div class="panel" id="panel">
   <div class="row">
-    <label class="btn file">📷 Choisir une photo<input type="file" id="photo" accept="image/*"></label>
+    <label class="btn file">📷 Photo commune<input type="file" id="photo" accept="image/*"></label>
     <label class="btn sec file">Logo (facultatif)<input type="file" id="logo" accept="image/*"></label>
   </div>
   <div class="row">
@@ -98,8 +97,19 @@ const FONT = 'Poppins,"Helvetica Neue",Arial,sans-serif';
 const state = {img:null, logo:null, format:'4:5', style:'bottom', zoom:1, px:0, py:0, badge:true};
 const canvases = [];
 
+/* Typographie française : espaces insécables (U+00A0) */
+const NB = ' ';
+function typo(t){
+  if (!t) return t;
+  return t
+    .replace(/[   ]+([;:!?»%])/g, NB + '$1')          // avant ; : ! ? » %
+    .replace(/(«)[   ]*/g, '$1' + NB)                   // après «
+    .replace(/(\d)[  ]+(?=[A-Za-zÀ-ÿ])/g, '$1' + NB)         // 6 décembre, 1er déc.
+    .replace(/(^|[  \n(«])([A-Za-zÀ-ÿ]{1,2}) +(?=[^\s])/g, '$1$2' + NB); // mots de 1-2 lettres (à, de, le, un…)
+}
+
 function wrap(ctx, text, maxW){
-  const words = text.split(/\s+/).filter(Boolean), lines = []; let cur = '';
+  const words = text.split(/ +/).filter(Boolean), lines = []; let cur = '';
   for (const w of words){
     const t = cur ? cur + ' ' + w : w;
     if (ctx.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else cur = t;
@@ -108,11 +118,11 @@ function wrap(ctx, text, maxW){
   return lines;
 }
 
-function drawCover(ctx, img, rx, ry, rw, rh){
-  const s = Math.max(rw / img.width, rh / img.height) * state.zoom;
+function drawCover(ctx, img, rx, ry, rw, rh, fr){
+  const s = Math.max(rw / img.width, rh / img.height) * fr.zoom;
   const dw = img.width * s, dh = img.height * s;
-  const x = rx - (dw - rw) * (0.5 + state.px / 200);
-  const y = ry - (dh - rh) * (0.5 + state.py / 200);
+  const x = rx - (dw - rw) * (0.5 + fr.px / 200);
+  const y = ry - (dh - rh) * (0.5 + fr.py / 200);
   ctx.save(); ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
   ctx.drawImage(img, x, y, dw, dh); ctx.restore();
 }
@@ -124,11 +134,12 @@ function render(i){
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
 
+  const img = slide.img || state.img, fr = slide.fr || state;
   const maxW = W * 0.86;
   const blocks = [
-    {t:slide.intro, size:W*0.048, weight:600, color:'#fff', gap:W*0.025},
-    {t:slide.big,   size:W*0.09,  weight:700, color:HL,     gap:W*0.035},
-    {t:slide.sub,   size:W*0.04,  weight:400, color:'#fff', gap:0}
+    {t:typo(slide.intro), size:W*0.048, weight:600, color:'#fff', gap:W*0.025},
+    {t:typo(slide.big),   size:W*0.09,  weight:700, color:HL,     gap:W*0.035},
+    {t:typo(slide.sub),   size:W*0.04,  weight:400, color:'#fff', gap:0}
   ].filter(b => b.t && b.t.trim());
   let totalH = 0;
   blocks.forEach(b => {
@@ -138,16 +149,16 @@ function render(i){
   });
   const topY = H * 0.12, textBottom = topY + totalH;
 
-  if (state.img){
+  if (img){
     if (state.style === 'full'){
-      drawCover(ctx, state.img, 0, 0, W, H);
+      drawCover(ctx, img, 0, 0, W, H, fr);
       const g = ctx.createLinearGradient(0, 0, 0, H);
       const mid = Math.min(0.9, textBottom / H + 0.08);
       g.addColorStop(0, 'rgba(0,0,0,.88)'); g.addColorStop(mid, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.05)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else {
       const py0 = textBottom + H * 0.02, ph = H - py0;
-      drawCover(ctx, state.img, 0, py0, W, ph);
+      drawCover(ctx, img, 0, py0, W, ph, fr);
       const g = ctx.createLinearGradient(0, py0, 0, py0 + ph * 0.18);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, py0, W, ph * 0.18);
@@ -180,7 +191,7 @@ function render(i){
     ctx.fillStyle = HL; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(slide.id, bx + padX, by + bh / 2 + 1);
   }
-  if (!state.img){
+  if (!img){
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#555';
     ctx.font = `400 ${W*0.035}px ${FONT}`;
     ctx.fillText('Choisis une photo pour l’afficher ici', W / 2, H * 0.75);
@@ -209,6 +220,7 @@ const canShareFiles = (() => {
 
 async function copyText(text, btn){
   const old = btn.textContent;
+  text = typo(text);
   try { await navigator.clipboard.writeText(text); }
   catch(e){ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
   btn.textContent = 'Copié ✓'; setTimeout(() => btn.textContent = old, 1500);
@@ -225,6 +237,18 @@ function buildCards(){
         <button class="btn dl">⬇️ Télécharger</button>
         ${canShareFiles ? '<button class="btn sec sh">📤 Partager / Enregistrer</button>' : ''}
       </div>
+      <div class="actions">
+        <label class="btn sec file" style="flex:1">🖼️ Photo de ce jour<input type="file" class="ownphoto" accept="image/*"></label>
+        <button class="btn sec reset" style="flex:1">↩︎ Photo commune</button>
+      </div>
+      <details>
+        <summary>🔍 Cadrage de ce visuel</summary>
+        <div class="row3">
+          <div><label>Zoom</label><input type="range" class="cz" min="1" max="3" step="0.05"></div>
+          <div><label>←→</label><input type="range" class="cx" min="-100" max="100"></div>
+          <div><label>↑↓</label><input type="range" class="cy" min="-100" max="100"></div>
+        </div>
+      </details>
       <details>
         <summary>✏️ Modifier le texte du visuel</summary>
         <label>Ligne d’intro (blanc)</label><input type="text" data-k="intro">
@@ -246,6 +270,18 @@ function buildCards(){
     card.querySelector('.dl').onclick = async () => download(await fileOf(i));
     const sh = card.querySelector('.sh');
     if (sh) sh.onclick = async () => { try { await navigator.share({files:[await fileOf(i)]}); } catch(e){} };
+    s.img = null; s.fr = null;
+    const cz = card.querySelector('.cz'), cx = card.querySelector('.cx'), cy = card.querySelector('.cy');
+    s._ui = {cz, cx, cy};
+    const ownFr = () => (s.fr = s.fr || {zoom:state.zoom, px:state.px, py:state.py});
+    cz.oninput = () => { ownFr().zoom = parseFloat(cz.value); renderAll(); };
+    cx.oninput = () => { ownFr().px = parseFloat(cx.value); renderAll(); };
+    cy.oninput = () => { ownFr().py = parseFloat(cy.value); renderAll(); };
+    card.querySelector('.ownphoto').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      s.img = await prepImage(f); s.fr = {zoom:1, px:0, py:0}; syncSliders(); renderAll();
+    });
+    card.querySelector('.reset').onclick = () => { s.img = null; s.fr = null; syncSliders(); renderAll(); };
     const cp = card.querySelector('.cp'); cp.onclick = () => copyText(s.caption, cp);
     const cpl = card.querySelector('.cpl'); if (cpl) cpl.onclick = () => copyText(s.linkedin, cpl);
   });
@@ -259,14 +295,23 @@ function loadImage(file){
   });
 }
 
-document.getElementById('photo').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const im = await loadImage(f);
+async function prepImage(file){
+  const im = await loadImage(file);
   const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
   const c = document.createElement('canvas');
   c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-  state.img = c; renderAll();
+  return c;
+}
+function syncSliders(){
+  SLIDES.forEach(s => {
+    const fr = s.fr || state;
+    s._ui.cz.value = fr.zoom; s._ui.cx.value = fr.px; s._ui.cy.value = fr.py;
+  });
+}
+document.getElementById('photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  state.img = await prepImage(f); renderAll();
 });
 document.getElementById('logo').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -274,7 +319,7 @@ document.getElementById('logo').addEventListener('change', async e => {
 });
 document.getElementById('format').onchange = e => { state.format = e.target.value; renderAll(); };
 document.getElementById('style').onchange = e => { state.style = e.target.value; renderAll(); };
-['zoom','px','py'].forEach(id => document.getElementById(id).addEventListener('input', e => { state[id] = parseFloat(e.target.value); renderAll(); }));
+['zoom','px','py'].forEach(id => document.getElementById(id).addEventListener('input', e => { state[id] = parseFloat(e.target.value); syncSliders(); renderAll(); }));
 document.getElementById('badge').onchange = e => { state.badge = e.target.checked; renderAll(); };
 
 document.getElementById('dlAll').onclick = async () => {
@@ -289,7 +334,7 @@ if (canShareFiles){
   };
 }
 
-buildCards(); renderAll();
+buildCards(); syncSliders(); renderAll();
 if (document.fonts) { Promise.all(['400','600','700'].map(w => document.fonts.load(`${w} 40px Poppins`))).then(renderAll).catch(() => {}); }
 </script>
 </body>
