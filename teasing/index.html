@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teasing astro – Visuels & textes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Poppins,"Helvetica Neue",Arial,sans-serif;background:#0b0d12;color:#eef0f4;padding:16px;max-width:760px;margin-inline:auto}
+  h1{font-size:20px;margin:4px 0 4px}
+  .sub{color:#9aa3b2;font-size:13px;margin:0 0 16px}
+  .panel,.card{background:#151922;border:1px solid #232a38;border-radius:14px;padding:14px;margin-bottom:16px}
+  .panel{position:sticky;top:0;z-index:5}
+  label{display:block;font-size:12px;color:#9aa3b2;margin:10px 0 4px}
+  input[type=text],textarea,select{width:100%;background:#0b0d12;color:#eef0f4;border:1px solid #2b3345;border-radius:8px;padding:9px;font:inherit;font-size:14px}
+  textarea{min-height:84px;resize:vertical}
+  input[type=range]{width:100%}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .btn{display:inline-block;background:#F9D56E;color:#111;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+  .btn.sec{background:#232a38;color:#eef0f4}
+  .file{display:block;text-align:center}
+  .file input{display:none}
+  canvas{width:100%;height:auto;border-radius:10px;background:#000;display:block}
+  .card h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+  .card h2 small{color:#9aa3b2;font-weight:400;font-size:12px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .hint{font-size:12px;color:#9aa3b2}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
+  details{margin-top:6px}
+  summary{cursor:pointer;font-size:13px;color:#9aa3b2}
+</style>
+</head>
+<body>
+<h1>🌌 Teasing astro – 6 décembre</h1>
+<p class="sub">Choisis une photo : les 8 visuels (J-7 → jour J) et leurs légendes se génèrent. Tout est modifiable.</p>
+
+<div class="panel" id="panel">
+  <div class="row">
+    <label class="btn file">📷 Choisir une photo<input type="file" id="photo" accept="image/*"></label>
+    <label class="btn sec file">Logo (facultatif)<input type="file" id="logo" accept="image/*"></label>
+  </div>
+  <div class="row">
+    <div><label>Format</label>
+      <select id="format">
+        <option value="4:5">Portrait 4:5 (Insta, LinkedIn, FB)</option>
+        <option value="1:1">Carré 1:1</option>
+        <option value="9:16">Story 9:16</option>
+      </select></div>
+    <div><label>Mise en page</label>
+      <select id="style">
+        <option value="bottom">Texte en haut, photo en bas</option>
+        <option value="full">Photo en fond</option>
+      </select></div>
+  </div>
+  <div class="row3">
+    <div><label>Zoom</label><input type="range" id="zoom" min="1" max="3" step="0.05" value="1"></div>
+    <div><label>Cadrage ←→</label><input type="range" id="px" min="-100" max="100" value="0"></div>
+    <div><label>Cadrage ↑↓</label><input type="range" id="py" min="-100" max="100" value="0"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="badge" checked> Afficher la pastille « J-7 », « J-6 »…</label>
+  <div class="actions">
+    <button class="btn" id="shareAll" style="display:none">📤 Partager les 8 visuels</button>
+    <button class="btn sec" id="dlAll">⬇️ Tout télécharger</button>
+  </div>
+</div>
+
+<div id="cards"></div>
+
+<script>
+const HL = '#F9D56E';
+const SLIDES = [
+ {id:'J-7', date:'dim. 29 nov.', intro:'Une page entière.', big:'Un seul sujet : le ciel.', sub:'Dès le 6 décembre dans Le Télégramme',
+  caption:'Chaque 1er dimanche du mois, le ciel aura sa page dans Le Télégramme. Dès le 6 décembre. 🌌\n\n#astro #CielDuTélégramme',
+  linkedin:'Rendre le ciel accessible à tous, sans instruments : c’est l’idée de cette nouvelle rubrique que je lance au Télégramme. Une page mensuelle en print, un article chaque jour en ligne. À partir du 6 décembre.\n\n#astro #CielDuTélégramme'},
+ {id:'J-6', date:'lun. 30 nov.', intro:'Sans télescope. Sans jumelles.', big:'Juste vos yeux.', sub:'À partir du 6 décembre',
+  caption:'Pas besoin de matériel pour observer le ciel. Juste vos yeux. On vous explique tout à partir du 6 décembre. 👀\n\n#astro #CielDuTélégramme'},
+ {id:'J-5', date:'mar. 1er déc.', intro:'Cette lumière dans le ciel…', big:'Étoile ou planète ?', sub:'Réponse dès le 6 décembre sur letelegramme.fr',
+  caption:'Vous avez déjà levé la tête en vous demandant ce que c’était ? Réponse bientôt, tous les jours, sur letelegramme.fr. ✨\n\n#astro #CielDuTélégramme'},
+ {id:'J-4', date:'mer. 2 déc.', intro:'Un rendez-vous chaque jour', big:'Que voir dans le ciel ce soir ?', sub:'Dès le 6 décembre sur letelegramme.fr',
+  caption:'Chaque jour : « Que voir dans le ciel ce soir près de chez moi ? » Un article court, pour tout le monde. Premier rendez-vous le 6 décembre. 🌙\n\n#astro #CielDuTélégramme'},
+ {id:'J-3', date:'jeu. 3 déc.', intro:'Le ciel, c’est aussi chez vous.', big:'Près de chez vous.', sub:'Dès le 6 décembre sur letelegramme.fr',
+  caption:'Le ciel est le même pour tous, mais pas la bonne heure ni le bon endroit. On vous dit où regarder, chez vous. 📍\n\n#astro #CielDuTélégramme'},
+ {id:'J-2', date:'ven. 4 déc.', intro:'Dans votre journal. Sur votre écran.', big:'Dimanche 6 décembre', sub:'Le Télégramme et letelegramme.fr',
+  caption:'Le dimanche 6 décembre : la 1re page astro dans Le Télégramme (print) et le 1er article quotidien sur letelegramme.fr. 📰📱\n\n#astro #CielDuTélégramme',
+  linkedin:'Dimanche 6 décembre, deux rendez-vous naissent au Télégramme : une page astronomie chaque 1er dimanche du mois en version print, et un article quotidien « Que voir dans le ciel ce soir près de chez moi ? » sur letelegramme.fr, pour tout public, à l’œil nu.\n\n#astro #CielDuTélégramme'},
+ {id:'J-1', date:'sam. 5 déc.', intro:'Dernière nuit avant le lancement.', big:'Demain.', sub:'Levez la tête, on vous dit quoi regarder',
+  caption:'Dernière nuit avant le lancement. Demain, vous saurez quoi regarder. ✨\n\n#astro #CielDuTélégramme'},
+ {id:'J', date:'dim. 6 déc.', intro:'C’est aujourd’hui !', big:'Le ciel a sa page', sub:'Dans Le Télégramme et sur letelegramme.fr',
+  caption:'La page astro est dans votre journal ce matin, et « Que voir dans le ciel ce soir près de chez moi ? » est en ligne. Levez la tête ce soir. 🔭\n\n#astro #CielDuTélégramme',
+  linkedin:'C’est lancé : une page astronomie dans Le Télégramme chaque 1er dimanche du mois, et chaque jour sur letelegramme.fr « Que voir dans le ciel ce soir près de chez moi ? », pour tout public, à l’œil nu. Premier rendez-vous ce soir.\n\n#astro #CielDuTélégramme'}
+];
+const FORMATS = {'4:5':[1080,1350],'1:1':[1080,1080],'9:16':[1080,1920]};
+const FONT = 'Poppins,"Helvetica Neue",Arial,sans-serif';
+const state = {img:null, logo:null, format:'4:5', style:'bottom', zoom:1, px:0, py:0, badge:true};
+const canvases = [];
+
+function wrap(ctx, text, maxW){
+  const words = text.split(/\s+/).filter(Boolean), lines = []; let cur = '';
+  for (const w of words){
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawCover(ctx, img, rx, ry, rw, rh){
+  const s = Math.max(rw / img.width, rh / img.height) * state.zoom;
+  const dw = img.width * s, dh = img.height * s;
+  const x = rx - (dw - rw) * (0.5 + state.px / 200);
+  const y = ry - (dh - rh) * (0.5 + state.py / 200);
+  ctx.save(); ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
+  ctx.drawImage(img, x, y, dw, dh); ctx.restore();
+}
+
+function render(i){
+  const slide = SLIDES[i], canvas = canvases[i];
+  const [W, H] = FORMATS[state.format];
+  if (canvas.width !== W || canvas.height !== H){ canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+  const maxW = W * 0.86;
+  const blocks = [
+    {t:slide.intro, size:W*0.048, weight:600, color:'#fff', gap:W*0.025},
+    {t:slide.big,   size:W*0.09,  weight:700, color:HL,     gap:W*0.035},
+    {t:slide.sub,   size:W*0.04,  weight:400, color:'#fff', gap:0}
+  ].filter(b => b.t && b.t.trim());
+  let totalH = 0;
+  blocks.forEach(b => {
+    ctx.font = `${b.weight} ${b.size}px ${FONT}`;
+    b.lines = wrap(ctx, b.t, maxW); b.lh = b.size * 1.22;
+    totalH += b.lines.length * b.lh + b.gap;
+  });
+  const topY = H * 0.12, textBottom = topY + totalH;
+
+  if (state.img){
+    if (state.style === 'full'){
+      drawCover(ctx, state.img, 0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      const mid = Math.min(0.9, textBottom / H + 0.08);
+      g.addColorStop(0, 'rgba(0,0,0,.88)'); g.addColorStop(mid, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.05)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else {
+      const py0 = textBottom + H * 0.02, ph = H - py0;
+      drawCover(ctx, state.img, 0, py0, W, ph);
+      const g = ctx.createLinearGradient(0, py0, 0, py0 + ph * 0.18);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, py0, W, ph * 0.18);
+    }
+  }
+
+  // texte
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  if (state.style === 'full'){ ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = W * 0.02; }
+  let y = topY;
+  blocks.forEach(b => {
+    ctx.font = `${b.weight} ${b.size}px ${FONT}`; ctx.fillStyle = b.color;
+    b.lines.forEach(l => { ctx.fillText(l, W / 2, y); y += b.lh; });
+    y += b.gap;
+  });
+  ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+
+  // logo
+  if (state.logo){
+    const lw = W * 0.16, lh = lw * state.logo.height / state.logo.width;
+    ctx.drawImage(state.logo, W * 0.06, H * 0.04, lw, lh);
+  }
+  // pastille
+  if (state.badge){
+    ctx.font = `600 ${W*0.032}px ${FONT}`;
+    const tw = ctx.measureText(slide.id).width, padX = W * 0.025, bh = W * 0.065;
+    const bx = W - W * 0.06 - tw - padX * 2, by = H * 0.04;
+    ctx.strokeStyle = HL; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(0,0,0,.45)';
+    ctx.beginPath(); ctx.roundRect(bx, by, tw + padX * 2, bh, bh / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = HL; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(slide.id, bx + padX, by + bh / 2 + 1);
+  }
+  if (!state.img){
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#555';
+    ctx.font = `400 ${W*0.035}px ${FONT}`;
+    ctx.fillText('Choisis une photo pour l’afficher ici', W / 2, H * 0.75);
+  }
+}
+
+let pending = false;
+function renderAll(){
+  if (pending) return; pending = true;
+  requestAnimationFrame(() => { pending = false; SLIDES.forEach((_, i) => render(i)); });
+}
+
+const toBlob = c => new Promise(r => c.toBlob(r, 'image/png'));
+async function fileOf(i){
+  const b = await toBlob(canvases[i]);
+  return new File([b], `ciel-${SLIDES[i].id}.png`, {type:'image/png'});
+}
+function download(file){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const canShareFiles = (() => {
+  try { return !!(navigator.canShare && navigator.canShare({files:[new File(['x'], 'a.png', {type:'image/png'})]})); }
+  catch(e){ return false; }
+})();
+
+async function copyText(text, btn){
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch(e){ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  btn.textContent = 'Copié ✓'; setTimeout(() => btn.textContent = old, 1500);
+}
+
+function buildCards(){
+  const wrapEl = document.getElementById('cards');
+  SLIDES.forEach((s, i) => {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <h2>${s.id} <small>${s.date}</small></h2>
+      <canvas></canvas>
+      <div class="actions">
+        <button class="btn dl">⬇️ Télécharger</button>
+        ${canShareFiles ? '<button class="btn sec sh">📤 Partager / Enregistrer</button>' : ''}
+      </div>
+      <details>
+        <summary>✏️ Modifier le texte du visuel</summary>
+        <label>Ligne d’intro (blanc)</label><input type="text" data-k="intro">
+        <label>Texte principal (jaune)</label><input type="text" data-k="big">
+        <label>Ligne du bas (blanc)</label><input type="text" data-k="sub">
+      </details>
+      <label>Légende Instagram / Facebook</label>
+      <textarea data-k="caption"></textarea>
+      <div class="actions"><button class="btn sec cp">Copier</button></div>
+      ${s.linkedin ? `<label>Variante LinkedIn</label><textarea data-k="linkedin"></textarea>
+      <div class="actions"><button class="btn sec cpl">Copier</button></div>` : ''}
+    `;
+    wrapEl.appendChild(card);
+    canvases[i] = card.querySelector('canvas');
+    card.querySelectorAll('[data-k]').forEach(el => {
+      el.value = s[el.dataset.k];
+      el.addEventListener('input', () => { s[el.dataset.k] = el.value; if (['intro','big','sub'].includes(el.dataset.k)) renderAll(); });
+    });
+    card.querySelector('.dl').onclick = async () => download(await fileOf(i));
+    const sh = card.querySelector('.sh');
+    if (sh) sh.onclick = async () => { try { await navigator.share({files:[await fileOf(i)]}); } catch(e){} };
+    const cp = card.querySelector('.cp'); cp.onclick = () => copyText(s.caption, cp);
+    const cpl = card.querySelector('.cpl'); if (cpl) cpl.onclick = () => copyText(s.linkedin, cpl);
+  });
+}
+
+function loadImage(file){
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = rej; im.src = u;
+  });
+}
+
+document.getElementById('photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const im = await loadImage(f);
+  const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  state.img = c; renderAll();
+});
+document.getElementById('logo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  state.logo = await loadImage(f); renderAll();
+});
+document.getElementById('format').onchange = e => { state.format = e.target.value; renderAll(); };
+document.getElementById('style').onchange = e => { state.style = e.target.value; renderAll(); };
+['zoom','px','py'].forEach(id => document.getElementById(id).addEventListener('input', e => { state[id] = parseFloat(e.target.value); renderAll(); }));
+document.getElementById('badge').onchange = e => { state.badge = e.target.checked; renderAll(); };
+
+document.getElementById('dlAll').onclick = async () => {
+  for (let i = 0; i < SLIDES.length; i++){ download(await fileOf(i)); await new Promise(r => setTimeout(r, 350)); }
+};
+const shAll = document.getElementById('shareAll');
+if (canShareFiles){
+  shAll.style.display = '';
+  shAll.onclick = async () => {
+    const files = []; for (let i = 0; i < SLIDES.length; i++) files.push(await fileOf(i));
+    try { await navigator.share({files}); } catch(e){}
+  };
+}
+
+buildCards(); renderAll();
+if (document.fonts) { Promise.all(['400','600','700'].map(w => document.fonts.load(`${w} 40px Poppins`))).then(renderAll).catch(() => {}); }
+</script>
+</body>
+</html>
