@@ -30,6 +30,9 @@
   .hint{font-size:12px;color:#9aa3b2}
   .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
   details{margin-top:6px}
+  .cv{position:relative}
+  .sel{position:absolute;display:none;border:3px solid #F9D56E;box-shadow:0 0 0 1px #000 inset;pointer-events:none;border-radius:3px}
+  .framing .ph.on{outline:2px solid #F9D56E;outline-offset:4px;border-radius:6px}
   .framing .ph{display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #232a38}
   .framing .ph:first-child{border-top:0;padding-top:0}
   .framing canvas{width:44px;height:44px;border-radius:6px}
@@ -151,6 +154,7 @@ function drawCollage(ctx, photos, rx, ry, rw, rh){
     cells.push([rx, ry, w, h], [rx + w + g, ry, w, h], [rx, ry + h + g, w, h], [rx + w + g, ry + h + g, w, h]);
   }
   cells.forEach((c, k) => drawCover(ctx, photos[k], c[0], c[1], c[2], c[3]));
+  return cells;
 }
 
 function render(i){
@@ -175,16 +179,17 @@ function render(i){
   });
   const topY = H * 0.12, textBottom = topY + totalH;
 
+  slide._cells = null; slide._dims = [W, H];
   if (imgs.length){
     if (state.style === 'full'){
-      drawCollage(ctx, imgs, 0, 0, W, H);
+      slide._cells = drawCollage(ctx, imgs, 0, 0, W, H);
       const g = ctx.createLinearGradient(0, 0, 0, H);
       const mid = Math.min(0.9, textBottom / H + 0.08);
       g.addColorStop(0, 'rgba(0,0,0,.88)'); g.addColorStop(mid, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.05)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else {
       const py0 = textBottom + H * 0.02, ph = H - py0;
-      drawCollage(ctx, imgs, 0, py0, W, ph);
+      slide._cells = drawCollage(ctx, imgs, 0, py0, W, ph);
       const g = ctx.createLinearGradient(0, py0, 0, py0 + ph * 0.18);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, py0, W, ph * 0.18);
@@ -222,6 +227,21 @@ function render(i){
     ctx.font = `400 ${W*0.035}px ${FONT}`;
     ctx.fillText('Choisis une photo pour l’afficher ici', W / 2, H * 0.75);
   }
+  updateSel(slide);
+}
+
+/* Sélection d'une photo en touchant le visuel (surbrillance d'aperçu uniquement, jamais exportée) */
+function updateSel(s){
+  if (!s._selEl) return;
+  const k = s._sel, cells = s._cells;
+  if (k == null || !cells || !cells[k]){ s._selEl.style.display = 'none'; }
+  else {
+    const [W, H] = s._dims, c = cells[k], e = s._selEl;
+    e.style.display = 'block';
+    e.style.left = (c[0] / W * 100) + '%'; e.style.top = (c[1] / H * 100) + '%';
+    e.style.width = (c[2] / W * 100) + '%'; e.style.height = (c[3] / H * 100) + '%';
+  }
+  if (s._fr) s._fr.querySelectorAll('.ph').forEach((r, i) => r.classList.toggle('on', i === s._sel));
 }
 
 let pending = false;
@@ -258,7 +278,8 @@ function buildCards(){
     const card = document.createElement('div'); card.className = 'card';
     card.innerHTML = `
       <h2>${s.id} <small>${s.date}</small></h2>
-      <canvas></canvas>
+      <div class="cv"><canvas></canvas><div class="sel"></div></div>
+      <p class="hint" style="margin:6px 0 0">Touche une photo du visuel pour régler son zoom et son cadrage.</p>
       <div class="actions">
         <button class="btn dl">⬇️ Télécharger</button>
         ${canShareFiles ? '<button class="btn sec sh">📤 Partager / Enregistrer</button>' : ''}
@@ -293,7 +314,18 @@ function buildCards(){
     const sh = card.querySelector('.sh');
     if (sh) sh.onclick = async () => { try { await navigator.share({files:[await fileOf(i)]}); } catch(e){} };
     s.photos = null;
-    s._fr = card.querySelector('.framing');
+    s._fr = card.querySelector('.framing'); s._selEl = card.querySelector('.sel'); s._sel = null;
+    canvases[i].addEventListener('click', ev => {
+      if (!s._cells) return;
+      const r = canvases[i].getBoundingClientRect(), [W, H] = s._dims;
+      const x = (ev.clientX - r.left) / r.width * W, y = (ev.clientY - r.top) / r.height * H;
+      const k = s._cells.findIndex(c => x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]);
+      if (k < 0) return;
+      s._sel = k; updateSel(s);
+      const d = s._fr.closest('details'); d.open = true;
+      const row = s._fr.querySelectorAll('.ph')[k];
+      if (row) row.scrollIntoView({block:'nearest', behavior:'smooth'});
+    });
     card.querySelector('.ownphoto').addEventListener('change', async e => {
       const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
       s.photos = await toPhotos(fs); refreshFraming(); renderAll();
@@ -346,8 +378,8 @@ function buildFraming(el, get, edit){
 }
 function refreshFraming(){
   buildFraming(document.getElementById('gFraming'), () => state.photos, () => state.photos);
-  SLIDES.forEach(s => buildFraming(s._fr, () => s.photos || state.photos,
-    () => (s.photos = s.photos || state.photos.map(p => ({...p})))));
+  SLIDES.forEach(s => { buildFraming(s._fr, () => s.photos || state.photos,
+    () => (s.photos = s.photos || state.photos.map(p => ({...p})))); updateSel(s); });
 }
 document.getElementById('photo').addEventListener('change', async e => {
   const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
