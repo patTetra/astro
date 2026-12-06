@@ -30,6 +30,11 @@
   .hint{font-size:12px;color:#9aa3b2}
   .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
   details{margin-top:6px}
+  .framing .ph{display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #232a38}
+  .framing .ph:first-child{border-top:0;padding-top:0}
+  .framing canvas{width:44px;height:44px;border-radius:6px}
+  .framing .sl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .framing .sl label{margin:0 0 2px}
   summary{cursor:pointer;font-size:13px;color:#9aa3b2}
 </style>
 </head>
@@ -55,11 +60,7 @@
         <option value="full">Photo en fond</option>
       </select></div>
   </div>
-  <div class="row3">
-    <div><label>Zoom</label><input type="range" id="zoom" min="1" max="3" step="0.05" value="1"></div>
-    <div><label>Cadrage ←→</label><input type="range" id="px" min="-100" max="100" value="0"></div>
-    <div><label>Cadrage ↑↓</label><input type="range" id="py" min="-100" max="100" value="0"></div>
-  </div>
+  <details open id="gFramingBox"><summary>🔍 Zoom et cadrage de chaque photo commune</summary><div id="gFraming" class="framing"></div></details>
   <label class="chk"><input type="checkbox" id="badge" checked> Afficher la pastille « J-7 », « J-6 »…</label>
   <div class="actions">
     <button class="btn" id="shareAll" style="display:none">📤 Partager les 8 visuels</button>
@@ -94,7 +95,7 @@ const SLIDES = [
 ];
 const FORMATS = {'4:5':[1080,1350],'1:1':[1080,1080],'9:16':[1080,1920]};
 const FONT = 'Poppins,"Helvetica Neue",Arial,sans-serif';
-const state = {imgs:[], logo:null, format:'4:5', style:'bottom', zoom:1, px:0, py:0, badge:true};
+const state = {photos:[], logo:null, format:'4:5', style:'bottom', badge:true};
 const canvases = [];
 
 /* Typographie française : espaces insécables (U+00A0) */
@@ -118,7 +119,8 @@ function wrap(ctx, text, maxW){
   return lines;
 }
 
-function drawCover(ctx, img, rx, ry, rw, rh, fr){
+function drawCover(ctx, ph, rx, ry, rw, rh){
+  const img = ph.c, fr = ph;
   const s = Math.max(rw / img.width, rh / img.height) * fr.zoom;
   const dw = img.width * s, dh = img.height * s;
   const x = rx - (dw - rw) * (0.5 + fr.px / 200);
@@ -128,8 +130,8 @@ function drawCover(ctx, img, rx, ry, rw, rh, fr){
 }
 
 /* Montage de 1 à 4 photos dans un rectangle */
-function drawCollage(ctx, imgs, rx, ry, rw, rh, fr){
-  const n = Math.min(imgs.length, 4), g = rw * 0.008;
+function drawCollage(ctx, photos, rx, ry, rw, rh){
+  const n = Math.min(photos.length, 4), g = rw * 0.008;
   const cells = [];
   const wide = rw >= rh * 0.9;
   if (n === 1) cells.push([rx, ry, rw, rh]);
@@ -148,7 +150,7 @@ function drawCollage(ctx, imgs, rx, ry, rw, rh, fr){
     const w = (rw - g) / 2, h = (rh - g) / 2;
     cells.push([rx, ry, w, h], [rx + w + g, ry, w, h], [rx, ry + h + g, w, h], [rx + w + g, ry + h + g, w, h]);
   }
-  cells.forEach((c, k) => drawCover(ctx, imgs[k], c[0], c[1], c[2], c[3], fr));
+  cells.forEach((c, k) => drawCover(ctx, photos[k], c[0], c[1], c[2], c[3]));
 }
 
 function render(i){
@@ -158,7 +160,7 @@ function render(i){
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
 
-  const imgs = (slide.imgs && slide.imgs.length) ? slide.imgs : state.imgs, fr = slide.fr || state;
+  const imgs = (slide.photos && slide.photos.length) ? slide.photos : state.photos;
   const maxW = W * 0.86;
   const blocks = [
     {t:typo(slide.intro), size:W*0.048, weight:600, color:'#fff', gap:W*0.025},
@@ -175,14 +177,14 @@ function render(i){
 
   if (imgs.length){
     if (state.style === 'full'){
-      drawCollage(ctx, imgs, 0, 0, W, H, fr);
+      drawCollage(ctx, imgs, 0, 0, W, H);
       const g = ctx.createLinearGradient(0, 0, 0, H);
       const mid = Math.min(0.9, textBottom / H + 0.08);
       g.addColorStop(0, 'rgba(0,0,0,.88)'); g.addColorStop(mid, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.05)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else {
       const py0 = textBottom + H * 0.02, ph = H - py0;
-      drawCollage(ctx, imgs, 0, py0, W, ph, fr);
+      drawCollage(ctx, imgs, 0, py0, W, ph);
       const g = ctx.createLinearGradient(0, py0, 0, py0 + ph * 0.18);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, py0, W, ph * 0.18);
@@ -266,12 +268,8 @@ function buildCards(){
         <button class="btn sec reset" style="flex:1">↩︎ Photos communes</button>
       </div>
       <details>
-        <summary>🔍 Cadrage de ce visuel</summary>
-        <div class="row3">
-          <div><label>Zoom</label><input type="range" class="cz" min="1" max="3" step="0.05"></div>
-          <div><label>←→</label><input type="range" class="cx" min="-100" max="100"></div>
-          <div><label>↑↓</label><input type="range" class="cy" min="-100" max="100"></div>
-        </div>
+        <summary>🔍 Zoom et cadrage de chaque photo</summary>
+        <div class="framing"></div>
       </details>
       <details>
         <summary>✏️ Modifier le texte du visuel</summary>
@@ -294,18 +292,13 @@ function buildCards(){
     card.querySelector('.dl').onclick = async () => download(await fileOf(i));
     const sh = card.querySelector('.sh');
     if (sh) sh.onclick = async () => { try { await navigator.share({files:[await fileOf(i)]}); } catch(e){} };
-    s.imgs = null; s.fr = null;
-    const cz = card.querySelector('.cz'), cx = card.querySelector('.cx'), cy = card.querySelector('.cy');
-    s._ui = {cz, cx, cy};
-    const ownFr = () => (s.fr = s.fr || {zoom:state.zoom, px:state.px, py:state.py});
-    cz.oninput = () => { ownFr().zoom = parseFloat(cz.value); renderAll(); };
-    cx.oninput = () => { ownFr().px = parseFloat(cx.value); renderAll(); };
-    cy.oninput = () => { ownFr().py = parseFloat(cy.value); renderAll(); };
+    s.photos = null;
+    s._fr = card.querySelector('.framing');
     card.querySelector('.ownphoto').addEventListener('change', async e => {
       const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
-      s.imgs = await Promise.all(fs.map(prepImage)); s.fr = {zoom:1, px:0, py:0}; syncSliders(); renderAll();
+      s.photos = await toPhotos(fs); refreshFraming(); renderAll();
     });
-    card.querySelector('.reset').onclick = () => { s.imgs = null; s.fr = null; syncSliders(); renderAll(); };
+    card.querySelector('.reset').onclick = () => { s.photos = null; refreshFraming(); renderAll(); };
     const cp = card.querySelector('.cp'); cp.onclick = () => copyText(s.caption, cp);
     const cpl = card.querySelector('.cpl'); if (cpl) cpl.onclick = () => copyText(s.linkedin, cpl);
   });
@@ -327,15 +320,38 @@ async function prepImage(file){
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   return c;
 }
-function syncSliders(){
-  SLIDES.forEach(s => {
-    const fr = s.fr || state;
-    s._ui.cz.value = fr.zoom; s._ui.cx.value = fr.px; s._ui.cy.value = fr.py;
+async function toPhotos(files){
+  const cs = await Promise.all(files.map(prepImage));
+  return cs.map(c => ({c, zoom:1, px:0, py:0}));
+}
+function buildFraming(el, get, edit){
+  el.innerHTML = '';
+  const photos = get();
+  if (!photos.length){ el.innerHTML = '<p class="hint">Aucune photo pour l’instant.</p>'; return; }
+  photos.forEach((p, k) => {
+    const row = document.createElement('div'); row.className = 'ph';
+    const th = document.createElement('canvas'); th.width = th.height = 88;
+    const tc = th.getContext('2d'), sc = Math.max(88 / p.c.width, 88 / p.c.height);
+    tc.drawImage(p.c, (88 - p.c.width * sc) / 2, (88 - p.c.height * sc) / 2, p.c.width * sc, p.c.height * sc);
+    const sl = document.createElement('div'); sl.className = 'sl';
+    sl.innerHTML = '<div><label>Zoom</label><input type="range" data-f="zoom" min="1" max="3" step="0.05"></div>' +
+                   '<div><label>←→</label><input type="range" data-f="px" min="-100" max="100"></div>' +
+                   '<div><label>↑↓</label><input type="range" data-f="py" min="-100" max="100"></div>';
+    sl.querySelectorAll('input').forEach(inp => {
+      inp.value = p[inp.dataset.f];
+      inp.oninput = () => { edit()[k][inp.dataset.f] = parseFloat(inp.value); renderAll(); };
+    });
+    row.append(th, sl); el.appendChild(row);
   });
+}
+function refreshFraming(){
+  buildFraming(document.getElementById('gFraming'), () => state.photos, () => state.photos);
+  SLIDES.forEach(s => buildFraming(s._fr, () => s.photos || state.photos,
+    () => (s.photos = s.photos || state.photos.map(p => ({...p})))));
 }
 document.getElementById('photo').addEventListener('change', async e => {
   const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
-  state.imgs = await Promise.all(fs.map(prepImage)); renderAll();
+  state.photos = await toPhotos(fs); refreshFraming(); renderAll();
 });
 document.getElementById('logo').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -343,7 +359,6 @@ document.getElementById('logo').addEventListener('change', async e => {
 });
 document.getElementById('format').onchange = e => { state.format = e.target.value; renderAll(); };
 document.getElementById('style').onchange = e => { state.style = e.target.value; renderAll(); };
-['zoom','px','py'].forEach(id => document.getElementById(id).addEventListener('input', e => { state[id] = parseFloat(e.target.value); syncSliders(); renderAll(); }));
 document.getElementById('badge').onchange = e => { state.badge = e.target.checked; renderAll(); };
 
 document.getElementById('dlAll').onclick = async () => {
@@ -358,7 +373,7 @@ if (canShareFiles){
   };
 }
 
-buildCards(); syncSliders(); renderAll();
+buildCards(); refreshFraming(); renderAll();
 if (document.fonts) { Promise.all(['400','600','700'].map(w => document.fonts.load(`${w} 40px Poppins`))).then(renderAll).catch(() => {}); }
 </script>
 </body>
