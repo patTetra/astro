@@ -39,7 +39,7 @@
 
 <div class="panel" id="panel">
   <div class="row">
-    <label class="btn file">📷 Photo commune<input type="file" id="photo" accept="image/*"></label>
+    <label class="btn file">📷 Photos communes (1 à 4)<input type="file" id="photo" accept="image/*" multiple></label>
     <label class="btn sec file">Logo (facultatif)<input type="file" id="logo" accept="image/*"></label>
   </div>
   <div class="row">
@@ -94,7 +94,7 @@ const SLIDES = [
 ];
 const FORMATS = {'4:5':[1080,1350],'1:1':[1080,1080],'9:16':[1080,1920]};
 const FONT = 'Poppins,"Helvetica Neue",Arial,sans-serif';
-const state = {img:null, logo:null, format:'4:5', style:'bottom', zoom:1, px:0, py:0, badge:true};
+const state = {imgs:[], logo:null, format:'4:5', style:'bottom', zoom:1, px:0, py:0, badge:true};
 const canvases = [];
 
 /* Typographie française : espaces insécables (U+00A0) */
@@ -127,6 +127,30 @@ function drawCover(ctx, img, rx, ry, rw, rh, fr){
   ctx.drawImage(img, x, y, dw, dh); ctx.restore();
 }
 
+/* Montage de 1 à 4 photos dans un rectangle */
+function drawCollage(ctx, imgs, rx, ry, rw, rh, fr){
+  const n = Math.min(imgs.length, 4), g = rw * 0.008;
+  const cells = [];
+  const wide = rw >= rh * 0.9;
+  if (n === 1) cells.push([rx, ry, rw, rh]);
+  else if (n === 2){
+    if (wide){ const w = (rw - g) / 2; cells.push([rx, ry, w, rh], [rx + w + g, ry, w, rh]); }
+    else { const h = (rh - g) / 2; cells.push([rx, ry, rw, h], [rx, ry + h + g, rw, h]); }
+  } else if (n === 3){
+    if (wide){
+      const w1 = (rw - g) * 0.6, w2 = rw - g - w1, h = (rh - g) / 2;
+      cells.push([rx, ry, w1, rh], [rx + w1 + g, ry, w2, h], [rx + w1 + g, ry + h + g, w2, h]);
+    } else {
+      const h1 = (rh - g) * 0.6, h2 = rh - g - h1, w = (rw - g) / 2;
+      cells.push([rx, ry, rw, h1], [rx, ry + h1 + g, w, h2], [rx + w + g, ry + h1 + g, w, h2]);
+    }
+  } else {
+    const w = (rw - g) / 2, h = (rh - g) / 2;
+    cells.push([rx, ry, w, h], [rx + w + g, ry, w, h], [rx, ry + h + g, w, h], [rx + w + g, ry + h + g, w, h]);
+  }
+  cells.forEach((c, k) => drawCover(ctx, imgs[k], c[0], c[1], c[2], c[3], fr));
+}
+
 function render(i){
   const slide = SLIDES[i], canvas = canvases[i];
   const [W, H] = FORMATS[state.format];
@@ -134,7 +158,7 @@ function render(i){
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
 
-  const img = slide.img || state.img, fr = slide.fr || state;
+  const imgs = (slide.imgs && slide.imgs.length) ? slide.imgs : state.imgs, fr = slide.fr || state;
   const maxW = W * 0.86;
   const blocks = [
     {t:typo(slide.intro), size:W*0.048, weight:600, color:'#fff', gap:W*0.025},
@@ -149,16 +173,16 @@ function render(i){
   });
   const topY = H * 0.12, textBottom = topY + totalH;
 
-  if (img){
+  if (imgs.length){
     if (state.style === 'full'){
-      drawCover(ctx, img, 0, 0, W, H, fr);
+      drawCollage(ctx, imgs, 0, 0, W, H, fr);
       const g = ctx.createLinearGradient(0, 0, 0, H);
       const mid = Math.min(0.9, textBottom / H + 0.08);
       g.addColorStop(0, 'rgba(0,0,0,.88)'); g.addColorStop(mid, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.05)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else {
       const py0 = textBottom + H * 0.02, ph = H - py0;
-      drawCover(ctx, img, 0, py0, W, ph, fr);
+      drawCollage(ctx, imgs, 0, py0, W, ph, fr);
       const g = ctx.createLinearGradient(0, py0, 0, py0 + ph * 0.18);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, py0, W, ph * 0.18);
@@ -191,7 +215,7 @@ function render(i){
     ctx.fillStyle = HL; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(slide.id, bx + padX, by + bh / 2 + 1);
   }
-  if (!img){
+  if (!imgs.length){
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#555';
     ctx.font = `400 ${W*0.035}px ${FONT}`;
     ctx.fillText('Choisis une photo pour l’afficher ici', W / 2, H * 0.75);
@@ -238,8 +262,8 @@ function buildCards(){
         ${canShareFiles ? '<button class="btn sec sh">📤 Partager / Enregistrer</button>' : ''}
       </div>
       <div class="actions">
-        <label class="btn sec file" style="flex:1">🖼️ Photo de ce jour<input type="file" class="ownphoto" accept="image/*"></label>
-        <button class="btn sec reset" style="flex:1">↩︎ Photo commune</button>
+        <label class="btn sec file" style="flex:1">🖼️ Photos de ce jour (1 à 4)<input type="file" class="ownphoto" accept="image/*" multiple></label>
+        <button class="btn sec reset" style="flex:1">↩︎ Photos communes</button>
       </div>
       <details>
         <summary>🔍 Cadrage de ce visuel</summary>
@@ -270,7 +294,7 @@ function buildCards(){
     card.querySelector('.dl').onclick = async () => download(await fileOf(i));
     const sh = card.querySelector('.sh');
     if (sh) sh.onclick = async () => { try { await navigator.share({files:[await fileOf(i)]}); } catch(e){} };
-    s.img = null; s.fr = null;
+    s.imgs = null; s.fr = null;
     const cz = card.querySelector('.cz'), cx = card.querySelector('.cx'), cy = card.querySelector('.cy');
     s._ui = {cz, cx, cy};
     const ownFr = () => (s.fr = s.fr || {zoom:state.zoom, px:state.px, py:state.py});
@@ -278,10 +302,10 @@ function buildCards(){
     cx.oninput = () => { ownFr().px = parseFloat(cx.value); renderAll(); };
     cy.oninput = () => { ownFr().py = parseFloat(cy.value); renderAll(); };
     card.querySelector('.ownphoto').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      s.img = await prepImage(f); s.fr = {zoom:1, px:0, py:0}; syncSliders(); renderAll();
+      const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
+      s.imgs = await Promise.all(fs.map(prepImage)); s.fr = {zoom:1, px:0, py:0}; syncSliders(); renderAll();
     });
-    card.querySelector('.reset').onclick = () => { s.img = null; s.fr = null; syncSliders(); renderAll(); };
+    card.querySelector('.reset').onclick = () => { s.imgs = null; s.fr = null; syncSliders(); renderAll(); };
     const cp = card.querySelector('.cp'); cp.onclick = () => copyText(s.caption, cp);
     const cpl = card.querySelector('.cpl'); if (cpl) cpl.onclick = () => copyText(s.linkedin, cpl);
   });
@@ -310,8 +334,8 @@ function syncSliders(){
   });
 }
 document.getElementById('photo').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  state.img = await prepImage(f); renderAll();
+  const fs = [...e.target.files].slice(0, 4); if (!fs.length) return;
+  state.imgs = await Promise.all(fs.map(prepImage)); renderAll();
 });
 document.getElementById('logo').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
